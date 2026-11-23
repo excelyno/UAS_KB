@@ -1,0 +1,90 @@
+{% from "_macros.html" import incident_table, prio %}
+<div class="stats">
+  <div class="stat">
+    <div class="k">Event per detik</div>
+    <div class="v">{{ eps|num(1) }}</div>
+    <div class="s">{{ total|integer }} event sejak Waskita menyala</div>
+  </div>
+  <div class="stat">
+    <div class="k">Insiden terbuka</div>
+    <div class="v">{{ counts.open or 0 }}</div>
+    <div class="s">{{ counts.P2 or 0 }} prioritas P2, {{ counts.P3 or 0 }} P3</div>
+  </div>
+  <div class="stat">
+    <div class="k">Prioritas P1</div>
+    <div class="v">{{ counts.P1 or 0 }}</div>
+    <div class="s">Kritis, perlu ditangani segera</div>
+  </div>
+  <div class="stat">
+    <div class="k">Dipantau</div>
+    <div class="v">{{ counts.watch or 0 }}</div>
+    <div class="s">Ada bukti, keyakinan belum cukup</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Insiden terbuka</h2>
+        <a class="hint" href="/insiden">Lihat semua</a>
+      </div>
+      {% if incidents %}
+        {{ incident_table(incidents, now, compact=true) }}
+      {% else %}
+        <div class="empty">Belum ada insiden terbuka.</div>
+      {% endif %}
+    </section>
+    {% if watch %}
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Dipantau</h2>
+        <a class="hint" href="/insiden?tab=pantau">Lihat semua</a>
+      </div>
+      {{ incident_table(watch, now, compact=true) }}
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Event per menit</h2>
+        <span class="hint">30 menit terakhir</span>
+      </div>
+      {% set w = 300 %}{% set h = 72 %}{% set n = series|length %}{% set bw = w / n %}
+      <svg class="spark" viewBox="0 0 {{ w }} {{ h }}" preserveAspectRatio="none" role="img"
+           aria-label="Jumlah event per menit selama 30 menit terakhir">
+        {% for p in series %}
+          {% set bh = (p.count / series_max * (h - 4)) if p.count else 2 %}
+          <rect class="{{ 'zero' if not p.count }}" x="{{ loop.index0 * bw + 1 }}" y="{{ h - bh }}"
+                width="{{ bw - 2 }}" height="{{ bh }}" rx="1.5">
+            <title>{{ p.minute|hhmm }} · {{ p.count|integer }} event</title>
+          </rect>
+        {% endfor %}
+      </svg>
+      <div class="spark-axis"><span>{{ series[0].minute|hhmm }}</span><span>puncak {{ series_max|integer }}/mnt</span><span>sekarang</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Sumber log</h2>
+        <a class="hint" href="/sumber">Detail</a>
+      </div>
+      {% if sources %}
+        <table>
+          <tbody>
+          {% for s in sources[:5] %}
+            <tr>
+              <td><span class="dot {{ 'good' if now - s.last < 60 else '' }}"></span><span class="mono">{{ s.host }}</span></td>
+              <td class="num faint small">{{ s.last|ago(now) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="muted small">Belum ada log masuk. Sambungkan server di halaman <a href="/sumber">Sumber log</a>, atau jalankan <a href="/simulator">Simulator</a>.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>

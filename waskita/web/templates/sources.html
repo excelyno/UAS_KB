@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Sumber log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Sumber log</h1>
+    <p>Server yang mengirim log ke Waskita lewat port TCP {{ port }}.</p>
+  </div>
+</div>
+
+<div data-live="/f/sumber">
+{% include "_sources.html" %}
+</div>
+
+<h3 class="section-title">Cara menyambungkan server korban</h3>
+<section class="panel">
+  <ol class="stack" style="margin:0; padding-left:20px">
+    <li>
+      <p><b>Kirim log SSH dan Nginx ke Waskita.</b> Buat file <code>/etc/rsyslog.d/60-waskita.conf</code> di server korban:</p>
+      <div class="copy-wrap" style="margin-top:8px">
+        <button class="btn" type="button" data-copy="cfg-rsyslog">Salin</button>
+<pre class="log" id="cfg-rsyslog">module(load="imfile")
+input(type="imfile" File="/var/log/nginx/access.log" Tag="nginx_access:")
+input(type="imfile" File="/var/log/nginx/error.log"  Tag="nginx_error:")
+
+auth,authpriv.* action(type="omfwd" target="{{ host_ip }}" port="{{ port }}" protocol="tcp"
+                       template="RSYSLOG_SyslogProtocol23Format")
+:syslogtag, startswith, "nginx_" action(type="omfwd" target="{{ host_ip }}" port="{{ port }}"
+                       protocol="tcp" template="RSYSLOG_SyslogProtocol23Format")</pre>
+      </div>
+    </li>
+    <li>
+      <p><b>Ubah format log Nginx</b> supaya waktu dan lama request ikut tercatat. Tambahkan di blok <code>http</code> pada <code>/etc/nginx/nginx.conf</code>:</p>
+      <div class="copy-wrap" style="margin-top:8px">
+        <button class="btn" type="button" data-copy="cfg-nginx">Salin</button>
+<pre class="log" id="cfg-nginx">log_format waskita '$remote_addr - $remote_user [$time_iso8601] "$request" '
+                   '$status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
+access_log /var/log/nginx/access.log waskita;</pre>
+      </div>
+    </li>
+    <li>
+      <p><b>Aktifkan dan cek.</b> Jalankan perintah ini di server korban, lalu server akan muncul di tabel di atas dalam beberapa detik.</p>
+      <div class="copy-wrap" style="margin-top:8px">
+        <button class="btn" type="button" data-copy="cfg-cmd">Salin</button>
+<pre class="log" id="cfg-cmd">sudo sed -i 's/^#\?LogLevel.*/LogLevel VERBOSE/' /etc/ssh/sshd_config
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl restart ssh rsyslog
+logger -p auth.info -t sshd "Did not receive identification string from 127.0.0.1"</pre>
+      </div>
+    </li>
+  </ol>
+  <p class="small muted" style="margin-top:14px">Jam server korban dan Waskita harus sinkron (chrony/NTP). Kalau jam berbeda lebih dari 5 menit, baris ditolak dengan alasan <code>future_ts</code>.</p>
+</section>
+{% endblock %}

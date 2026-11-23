@@ -1,0 +1,48 @@
+{% macro prio(p) -%}
+  {%- if p and p != '-' -%}<span class="prio {{ p }}">{{ p }}</span>
+  {%- else -%}<span class="prio none">–</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro meter(x) -%}
+  <span class="meter"><span class="track"><span class="fill" style="width: {{ (x * 100)|round(1) }}%"></span></span>{{ x|num }}</span>
+{%- endmacro %}
+
+{% macro stage(inc) -%}
+  {%- if inc.stage -%}{{ inc.stage_name }} <span class="faint">{{ inc.stage_rank }}/3</span>
+  {%- else -%}<span class="faint">–</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro label_tag(label) -%}
+  {%- if label -%}<span class="tag {{ 'accent' if label == 'tp' }}">{{ LABELS[label] }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro incident_table(rows, now, compact=false) %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr>
+      <th>Prioritas</th>
+      <th>IP sumber</th>
+      <th>Kelas</th>
+      {% if not compact %}<th>Tahap</th>{% endif %}
+      <th>Keyakinan serangan</th>
+      {% if not compact %}<th class="num">Konflik K</th>{% endif %}
+      <th class="num">Terakhir</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="link" data-href="/insiden/{{ r.id }}">
+      <td>{{ prio(r.priority) }}</td>
+      <td><a class="mono" href="/insiden/{{ r.id }}">{{ r.ip }}</a> {{ label_tag(r.label) }}</td>
+      <td>{{ r.top_name }}</td>
+      {% if not compact %}<td>{{ stage(r) }}</td>{% endif %}
+      <td>{{ meter(r.att_bel) }}</td>
+      {% if not compact %}<td class="num">{{ r.conflict|num }}</td>{% endif %}
+      <td class="num faint">{{ r.updated_at|ago(now) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}

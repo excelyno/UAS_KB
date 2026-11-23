@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Insiden{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Insiden</h1>
+    <p>Satu insiden = satu IP sumber. Keyakinan dihitung ulang setiap ada bukti baru dan menurun seiring waktu.</p>
+  </div>
+</div>
+<div data-live="/f/insiden?tab={{ tab }}">
+{% include "_incidents.html" %}
+</div>
+{% endblock %}

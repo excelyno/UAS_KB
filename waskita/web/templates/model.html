@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Model DS{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Model Dempster-Shafer</h1>
+    <p>Tabel massa <code>{{ table.version }}</code>{% if table.source == 'manual' %}: diisi manual, akan diganti hasil training{% endif %}.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Aturan kombinasi</h2>
+    <span class="hint">Berlaku langsung untuk semua insiden aktif</span>
+  </div>
+  <form method="post" action="/model/varian" class="label-form">
+    {% set about = {
+      'dempster': 'Konflik dibuang, sisa massa dinormalisasi.',
+      'yager': 'Konflik dipindah ke Θ (tidak tahu).',
+      'murphy': 'Massa dirata-rata dulu, lalu digabung n−1 kali.'} %}
+    {% for v in variants %}
+      <button class="btn {{ 'on' if v == variant }}" name="variant" value="{{ v }}" title="{{ about[v] }}">{{ v|capitalize }}</button>
+    {% endfor %}
+    <span class="small muted">{{ about[variant] }}</span>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Tabel massa</h2>
+    <span class="hint">Setiap bukti: m(fokus) = s, m(Θ) = 1 − s</span>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Bukti</th><th>Fokus</th><th>Ambang level</th><th>Massa s per level</th><th>Jendela</th><th class="num">Waktu paruh</th></tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><span class="faint mono">{{ r.etype }}</span> {{ r.name }}</td>
+        <td>{{ '{' }}{{ r.focal }}{{ '}' }}</td>
+        <td class="muted">{% for t in r.thresholds %}L{{ loop.index }} ≥ {{ t|num(1) if t < 1 else t|int }}{{ ', ' if not loop.last }}{% endfor %}</td>
+        <td>{% for s in r.s %}{{ s|num }}{{ ' · ' if not loop.last }}{% endfor %}</td>
+        <td class="muted">{{ r.window }}</td>
+        <td class="num muted">{{ (r.half_life * 60)|dur }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid-2" style="margin-top:16px">
+  <section class="panel">
+    <div class="panel-head"><h2>Ambang keputusan</h2></div>
+    <table>
+      <tbody>
+        <tr><td class="muted">Insiden dibuka kalau Bel(serangan) ≥</td><td class="num">{{ open_bel|num }}</td></tr>
+        <tr><td class="muted">Dipantau kalau Pl(serangan) ≥</td><td class="num">{{ watch_pl|num }}</td></tr>
+        <tr><td class="muted">Ditutup kalau Bel(serangan) &lt; selama 30 menit</td><td class="num">{{ close_bel|num }}</td></tr>
+        {% for k, v in stage.items() %}
+        <tr><td class="muted">Masuk tahap {{ k }} kalau Bel({{ k }}) ≥</td><td class="num">{{ v|num }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Prioritas</h2></div>
+    <p class="small muted" style="margin-bottom:10px">P = max Bel(x) × bobot keparahan x. Tahap Compromise selalu P1.</p>
+    <table>
+      <tbody>
+        {% for k, v in weights.items() %}
+        <tr><td class="muted">Bobot {{ k }}</td><td class="num">{{ v|num(1) }}</td></tr>
+        {% endfor %}
+        <tr><td class="muted">P1 / P2 / P3 kalau P ≥</td><td class="num">{{ cuts.P1|num(1) }} / {{ cuts.P2|num(1) }} / {{ cuts.P3|num(1) }}</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

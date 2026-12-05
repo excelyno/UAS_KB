@@ -1,0 +1,17 @@
+{% macro stage(cur) -%}
+<span class="steps" aria-label="tahap {{ NAMES[cur] if cur else 'belum ada' }}">
+{%- for c in CHAIN %}{% if not loop.first %}<em></em>{% endif %}<b class="{{ 'on' if cur and CHAIN.index(cur) >= loop.index0 }}" title="{{ NAMES[c] }}">{{ c }}</b>{% endfor %}</span>
+{%- endmacro %}
+
+{% macro prio(p) -%}
+{% set n = {'P1':'Kritis','P2':'Tinggi','P3':'Sedang','P4':'Rendah'} %}
+<span class="tag prio" style="color:var(--{{ p }})"><i></i>{{ p }} <span style="font-weight:500;opacity:.8">{{ n[p] }}</span></span>
+{%- endmacro %}
+
+{% macro cls(c) -%}
+<span class="tag" style="color:var(--{{ c }})"><i></i>{{ NAMES[c] }}</span>
+{%- endmacro %}
+
+{% macro bel(v) -%}
+<span class="belmini"><span class="t"><i style="width:{{ 100*v }}%"></i></span><span class="mono">{{ "%.2f"|format(v) }}</span></span>
+{%- endmacro %}

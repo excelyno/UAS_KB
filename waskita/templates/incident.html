@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stage, prio as P, cls as C %}
+{% block title %}Insiden #{{ i.id }}{% endblock %}
+{% block body %}
+<a class="mute small" href="/incidents">← semua insiden</a>
+<div class="eyebrow" style="margin-top:18px">Insiden #{{ i.id }} · {{ 'level server' if i.level == 'target' else 'IP sumber' }} · aturan {{ RULE_NAMES[rule] }}</div>
+<h1 class="page mono" style="font-size:40px;letter-spacing:-.02em">{{ i.key }}</h1>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:28px">
+  {% if v.flagged %}{{ P(v.priority) }}{% else %}<span class="tag mute">Bukan insiden menurut {{ RULE_NAMES[rule] }}</span>{% endif %}
+  {{ C(v.cls) }}
+  {% if i.level == 'ip' %}{{ stage(v.stage) }}{% endif %}
+  <span class="mute small">{{ i.opened|t }} → {{ i.updated|t }} · {{ evidence|length }} bukti aktif</span>
+</div>
+
+<div class="g">
+  <section class="glass c4">
+    <div class="ttl"><h3>Keyakinan serangan</h3></div>
+    <svg class="gauge" viewBox="0 0 200 170" role="img" aria-label="Bel serangan {{ '%.2f'|format(v.bel) }}">
+      <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#b7a8ff"/><stop offset="1" stop-color="#4fe3c1"/></linearGradient></defs>
+      <circle cx="100" cy="100" r="78" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="75 100" transform="rotate(135 100 100)"/>
+      <circle cx="100" cy="100" r="78" fill="none" stroke="url(#gg)" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ 75*v.bel }} 100" transform="rotate(135 100 100)"/>
+      <circle cx="100" cy="100" r="78" fill="none" stroke="#eef0f6" stroke-width="18" pathLength="100" stroke-dasharray="0.5 100" stroke-dashoffset="{{ -75*0.3 }}" transform="rotate(135 100 100)" opacity=".7"/>
+      <text x="100" y="104" text-anchor="middle" fill="#eef0f6" font-family="Space Grotesk" font-size="40" font-weight="600">{{ "%.2f"|format(v.bel) }}</text>
+      <text x="100" y="126" text-anchor="middle" fill="#8a90a6" font-size="11">Bel(serangan) · ambang 0,30</text>
+    </svg>
+    <div class="eyebrow" style="margin:14px 0 8px">Menurut tiap aturan</div>
+    <div class="rules3">{% for k, n in RULE_NAMES.items() %}{% set x = views[k] %}
+      <div class="{{ 'on' if k == rule }}"><span class="mute small">{{ n }}</span><b>{{ "%.2f"|format(x.bel) }}</b>
+        <span class="small" style="color:{{ 'var(--P1)' if x.flagged else 'var(--mute)' }}">{{ x.priority if x.flagged else 'bukan insiden' }}</span></div>{% endfor %}
+    </div>
+  </section>
+
+  <section class="glass alt c8">
+    <div class="ttl"><h3>Ke mana keyakinan jatuh</h3><span class="mute small">probabilitas pignistik (BetP) per kelas</span></div>
+    <div class="chart h240"><canvas id="betp" aria-label="BetP per kelas"></canvas></div>
+    <p class="mute small" style="margin:12px 0 0">Kelas dengan batang terpanjang menjadi jenis insiden. Batang abu-abu (Normal) adalah bukti yang membela sumber ini.
+      Konflik antar bukti K = <span class="mono">{{ "%.3f"|format(r.K) }}</span>. <a href="/lab?incident={{ i.id }}" style="color:var(--lilac)">Lihat langkah perhitungan →</a></p>
+  </section>
+
+  <section class="glass c12">
+    <div class="ttl"><h3>Jejak bukti</h3><span class="mute small">terbaru di atas · kontribusi = turunnya Bel jika bukti dihapus</span></div>
+    {% set mx = (evidence|map(attribute='contrib')|map('abs')|max) or 1 %}
+    <ul class="tl">
+    {% for e in evidence|reverse %}{% set f = TABLE[e.ind] %}
+      <li style="--dot:var(--{{ 'N' if 'N' in f[0] else (f[0]|sort|first) }})">
+        <div class="when">{{ e.ts|t }} · <span class="mono">{{ e.ind }}</span></div>
+        <div>{{ e.detail }}</div>
+        <div style="display:flex;gap:14px;align-items:center;margin-top:4px;flex-wrap:wrap">
+          {% for c in f[0]|sort %}<span class="tag" style="color:var(--{{ c }})"><i></i>{{ NAMES[c] }}</span>{% endfor %}
+          <span class="mute small">massa {{ f[1] }}</span>
+          <span class="contrib"><i class="{{ 'neg' if e.contrib < 0 }}" style="width:{{ 4 + 80*(e.contrib|abs)/mx }}px"></i>{{ "%+.3f"|format(e.contrib) }}</span>
+        </div>
+      </li>
+    {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}
+{% block js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+Chart.defaults.font.family = 'Inter, system-ui, sans-serif'; Chart.defaults.color = '#8a90a6';
+const bp = {{ r.betp|tojson }};
+const keys = ['R','BF','C','W','D','N'].filter(k => '{{ i.level }}' === 'ip' || k === 'D' || k === 'N');
+new Chart(document.getElementById('betp'), { type: 'bar',
+  data: { labels: keys.map(k => NAME[k]), datasets: [{ label: 'BetP', data: keys.map(k => bp[k] || 0),
+    backgroundColor: keys.map(k => CLS[k]), borderRadius: 4, barThickness: 14 }] },
+  options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false },
+      tooltip: { backgroundColor: 'rgba(13,16,24,.95)', cornerRadius: 12, padding: 10, callbacks: { label: c => ' BetP ' + c.parsed.x.toFixed(3) } } },
+    scales: { x: { min: 0, max: 1, grid: { color: 'rgba(255,255,255,.04)' }, border: { display: false } }, y: { grid: { display: false } } } } });
+</script>
+{% endblock %}

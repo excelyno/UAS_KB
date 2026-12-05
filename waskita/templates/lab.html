@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Lab Perhitungan{% endblock %}
+{% block body %}
+<div class="eyebrow">Halaman pendukung</div><h1 class="page">Perhitungan</h1>
+<p class="lead">Masukkan beberapa bukti, lalu lihat bagaimana Dempster, Yager, dan Murphy menggabungkannya. Hasil dihitung ulang otomatis setiap kali angka diubah.</p>
+
+<div class="grid g3">
+  <div class="card"><h3 style="margin:0 0 6px">Dempster</h3><div class="mute small">
+    Bagian yang <b>saling bertentangan (K)</b> dibuang, sisanya diperbesar supaya jumlahnya 1 lagi.
+    Cepat yakin, tapi kalau K hampir 1, sisa yang kecil bisa jadi "pasti".</div></div>
+  <div class="card"><h3 style="margin:0 0 6px">Yager</h3><div class="mute small">
+    Bagian yang bertentangan <b>tidak dibuang</b>, tapi dipindah ke Θ ("tidak tahu").
+    Jarang salah tuduh, tapi bisa telat atau gagal mendeteksi.</div></div>
+  <div class="card"><h3 style="margin:0 0 6px">Murphy</h3><div class="mute small">
+    Semua bukti <b>dirata-rata dulu</b>, baru digabung dengan aturan Dempster sebanyak n−1 kali.
+    Satu bukti nyeleneh tidak bisa mendominasi. Penengah.</div></div>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <b style="margin-right:6px">Contoh:</b>
+    <button class="btn ghost sm" onclick="load('proposal')">Proposal: e1, e2, e3</button>
+    <button class="btn ghost sm" onclick="load('konflik')">Konflik tinggi (K = 0,99)</button>
+    <button class="btn ghost sm" onclick="load('dos')">DoS level server</button>
+    {% if preset %}<button class="btn ghost sm" onclick="load('incident')">{{ preset.name }}</button>{% endif %}
+    <span style="margin-left:auto" class="mute small">Level:
+      <select id="level" onchange="render();calc()" style="background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px">
+        <option value="ip">IP sumber (N R BF C W D)</option><option value="target">Server (N D)</option></select></span>
+  </div>
+  <div class="evrow muted small" style="border-bottom:1px solid var(--line)"><span>Nama bukti</span><span>Mendukung kelas → massa m(A)</span><span>Sisa ke Θ</span><span>α (umur)</span><span></span></div>
+  <div id="evs"></div>
+  <button class="btn ghost sm" style="margin-top:10px" onclick="S.ev.push({label:'e'+(S.ev.length+1),parts:[{focal:['R'],m:.5}],alpha:1});render();calc()">+ Tambah bukti</button>
+  <div class="legend" style="margin-top:10px"><span><i style="background:var(--N)"></i>N Normal</span><span><i style="background:var(--R)"></i>R Recon</span><span>BF Brute Force</span><span>C Compromise</span><span>W Web Attack</span><span>D DoS</span><span>α = 2^(−Δt/τ), 1 = bukti baru</span></div>
+</div>
+
+<div id="err" class="explain" style="display:none;color:var(--p1)"></div>
+<div id="out"></div>
+{% endblock %}
+
+{% block js %}
+<script>
+const PRESETS = {
+  proposal: {level:'ip', ev:[
+    {label:'e1 · ≥10 gagal login / 5 mnt', parts:[{focal:['BF'],m:.8}], alpha:1},
+    {label:'e2 · subnet kantor, jam kerja', parts:[{focal:['N'],m:.7}], alpha:1},
+    {label:'e3 · login sukses stlh gagal', parts:[{focal:['BF','C'],m:.75}], alpha:1}]},
+  konflik: {level:'ip', ev:[
+    {label:'payload web', parts:[{focal:['W'],m:.9},{focal:['R'],m:.1}], alpha:1},
+    {label:'lonjakan request', parts:[{focal:['D'],m:.9},{focal:['R'],m:.1}], alpha:1}]},
+  dos: {level:'target', ev:[
+    {label:'tgt_rate', parts:[{focal:['D'],m:.7}], alpha:1},
+    {label:'tgt_5xx', parts:[{focal:['D'],m:.6}], alpha:.6},
+    {label:'trafik normal', parts:[{focal:['N'],m:.5}], alpha:1}]},
+  incident: {{ (preset or {})|tojson }},
+};
+const CL = () => document.getElementById('level').value === 'target' ? ['N','D'] : ['N','R','BF','C','W','D'];
+let S = structuredClone(PRESETS.proposal);
+const f = v => (+v).toFixed(4), pct = v => Math.max(0, Math.min(100, v * 100));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function load(k){ S = structuredClone(PRESETS[k]); document.getElementById('level').value = S.level || 'ip'; render(); calc(); }
+
+function render(){
+  const cl = CL();
+  document.getElementById('evs').innerHTML = S.ev.map((e, i) => {
+    const rest = 1 - e.parts.reduce((a, p) => a + (+p.m || 0), 0);
+    return `<div class="evrow">
+      <input type="text" value="${esc(e.label)}" oninput="S.ev[${i}].label=this.value">
+      <div>${e.parts.map((p, j) => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0">
+          <div class="cchips">${cl.map(c => `<button class="${p.focal.includes(c)?'on':''}" onclick="tog(${i},${j},'${c}')">${c}</button>`).join('')}</div>
+          <input type="number" min="0" max="1" step="0.05" value="${p.m}" style="width:72px" oninput="S.ev[${i}].parts[${j}].m=+this.value;calc(true)">
+          ${e.parts.length > 1 ? `<button class="x" title="hapus himpunan" onclick="S.ev[${i}].parts.splice(${j},1);render();calc()">−</button>` : ''}
+        </div>`).join('')}
+        <a class="mute small" href="javascript:void 0" onclick="S.ev[${i}].parts.push({focal:['${cl[1]}'],m:0});render()">+ himpunan lain</a></div>
+      <span id="rest${i}" class="mono ${rest < -1e-9 ? '' : 'muted'}" style="${rest < -1e-9 ? 'color:var(--p1)' : ''}">m(Θ) = ${rest.toFixed(2)}</span>
+      <input type="number" min="0" max="1" step="0.05" value="${e.alpha}" oninput="S.ev[${i}].alpha=+this.value;calc(true)">
+      <button class="x" title="hapus bukti" onclick="S.ev.splice(${i},1);render();calc()">×</button>
+    </div>`;
+  }).join('');
+}
+
+function tog(i, j, c){
+  const F = S.ev[i].parts[j].focal, k = F.indexOf(c);
+  if (k >= 0) { if (F.length > 1) F.splice(k, 1); } else F.push(c);
+  render(); calc();
+}
+
+const mtable = rows => `<table class="mtab">${rows.map(r => `<tr><td class="mono">${r.set}</td><td class="mono" style="text-align:right">${f(r.v)}</td></tr>`).join('')}</table>`;
+
+let timer;
+async function calc(debounce){
+  clearTimeout(timer);
+  if (debounce) {  // jangan render ulang saat mengetik: fokus input hilang
+    S.ev.forEach((e, i) => { const el = document.getElementById('rest' + i);
+      if (el) el.textContent = 'm(Θ) = ' + (1 - e.parts.reduce((a, p) => a + (+p.m || 0), 0)).toFixed(2); });
+    timer = setTimeout(() => calc(), 350); return;
+  }
+  if (!S.ev.length) { document.getElementById('out').innerHTML = ''; return; }
+  const r = await fetch('/api/lab', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({level: document.getElementById('level').value, ev: S.ev})});
+  const err = document.getElementById('err');
+  if (!r.ok) { const j = await r.json(); err.style.display = 'block'; err.textContent = typeof j.detail === 'string' ? j.detail : 'Input belum valid'; return; }
+  err.style.display = 'none';
+  show(await r.json());
+}
+
+let LAST = null, revN = 0;
+const rev = () => `class="reveal" style="animation-delay:${(revN++) * 60}ms"`;
+const CC = c => `var(--${c})`;
+function barGrow(){ requestAnimationFrame(() => document.querySelectorAll('#out [data-w]').forEach(e =>
+  e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%')); }
+
+function verdict(x){ return x.error ? '<span style="color:var(--P1)">tidak terdefinisi</span>'
+  : `<span class="chip ${x.incident ? 'yes' : 'no'}">${x.incident ? 'Insiden' : 'Belum insiden'}</span>`; }
+
+// lembar kerja satu langkah Dempster/Murphy: q(A) -> bagi (1-K) -> m(A)
+function ws(step){
+  const by = {}; (step.raw || []).forEach(r => by[r.set] = r.v);
+  const d = 1 - step.K;
+  return `<table class="ws"><tr><th>Himpunan A</th><th>q(A) hasil kali</th><th>÷ (1−K)</th><th>m(A)</th><th></th></tr>
+    ${step.masses.map(m => { const q = by[m.set]; return `<tr>
+      <td class="mono">${m.set}</td><td class="mono">${q == null ? '—' : f(q)}</td>
+      <td class="op mono">÷ ${f(d)}</td><td class="mono">${f(m.v)}</td>
+      <td><div class="bar" style="width:76px"><i data-w="${pct(m.v)}"></i></div></td></tr>`; }).join('')}
+  </table><div class="ksum">K = <b>${f(step.K)}</b> konflik dibuang · pembagi 1 − K = ${f(d)}</div>`;
+}
+
+function show(d){
+  LAST = d; revN = 0;
+  const R = {dempster:'Dempster', yager:'Yager', murphy:'Murphy'};
+  const sub = {dempster:'buang konflik, perbesar sisa', yager:'konflik → "tidak tahu"', murphy:'rata-rata dulu, baru gabung'};
+  const ok = Object.keys(R).filter(k => !d[k].error);
+
+  // ---- Komparasi hero ----
+  let h = `<div style="display:flex;align-items:center;gap:10px;margin:18px 0 2px">
+    <h2 style="margin:0" ${rev()}>Perbandingan tiga aturan</h2>
+    <button class="btn ghost sm replay" onclick="show(LAST)">▸ putar ulang</button></div>
+  <div class="cmp3">${Object.keys(R).map(k => { const x = d[k];
+    if (x.error) return `<div class="card cmp" ${rev()}><div class="rule">${R[k]}</div>
+      <div class="sub" style="color:var(--P1);margin-top:8px">${x.error}</div></div>`;
+    return `<div class="card cmp ${x.incident ? 'flag' : ''}" ${rev()}>
+      <div class="rule">${R[k]}</div><div class="sub">${sub[k]} · K = ${f(x.K)}${k === 'murphy' ? ' *' : ''}</div>
+      <div class="big">${f(x.bel)}</div><div class="mute small">Bel(serangan)</div>
+      <div class="bar"><i data-w="${pct(x.bel)}"></i></div>
+      <div class="topcls"><span class="dot" style="background:${CC(x.top)}"></span>${x.top} · BetP ${f(x.betp[x.top])}</div>
+      <div style="margin-top:10px">${verdict(x)}</div></div>`; }).join('')}</div>`;
+
+  const bels = ok.map(k => d[k].bel), spread = bels.length ? Math.max(...bels) - Math.min(...bels) : 0;
+  let why;
+  if (ok.length < 3) why = 'Sebagian aturan tak terdefinisi: konflik total (K = 1), semua bukti saling meniadakan.';
+  else if (spread < .03) why = 'Konflik rendah — ketiga aturan hampir sama. Bukti sejalan, jadi cara memperlakukan K hampir tak berpengaruh.';
+  else why = `Konflik membuat hasil berbeda: <b>Dempster</b> membuang K lalu memperbesar sisa (paling yakin, Bel ${f(Math.max(...bels))}), <b>Yager</b> memindah K ke Θ (paling hati-hati, Bel ${f(Math.min(...bels))}), <b>Murphy</b> menengah lewat rata-rata.`;
+  h += `<div class="explain whydiff" ${rev()}>${why}</div>
+    <p class="mute small">* K Murphy diukur pada langkah kombinasi terakhir massa rata-rata. Bel(serangan) = total massa pada himpunan tanpa N. Insiden bila Bel ≥ 0,3.</p>`;
+
+  // ---- Langkah 1: matriks perkalian ----
+  if (d.matrix){
+    const M = d.matrix, K1 = M.cells.flat().filter(c => c.set === '∅').reduce((a, c) => a + c.v, 0);
+    h += `<h2 ${rev()}>Langkah 1 · bukti 1 × bukti 2</h2>
+    <div class="explain" ${rev()}>Tiap pasangan himpunan dikalikan. Kalau irisannya <b>kosong (∅)</b> keduanya bertentangan → masuk konflik <b>K</b>. Di sinilah ketiga aturan nanti berbeda.</div>
+    <div class="card reveal" style="overflow-x:auto;animation-delay:${(revN++) * 60}ms">
+      <table class="matrix"><tr><th>m₁ \ m₂</th>${M.cols.map(c => `<th>${c.set}<br><span class="mute mono">${c.v.toFixed(2)}</span></th>`).join('')}</tr>
+      ${M.rows.map((rw, i) => `<tr><th>${rw.set}<br><span class="mute mono">${rw.v.toFixed(2)}</span></th>${M.cells[i].map(c => `<td class="${c.set === '∅' ? 'conf' : ''}">${c.set}<br><span class="mono">${f(c.v)}</span></td>`).join('')}</tr>`).join('')}</table>
+      <div class="kmeter"><span class="mono small">K = Σ∅ = ${f(K1)}</span><div class="track"><i data-w="${pct(K1)}"></i></div></div></div>`;
+  }
+
+  // ---- Langkah 2: tiap aturan ----
+  h += `<h2 ${rev()}>Langkah 2 · cara tiap aturan menggabungkan</h2><div class="grid g3">
+    <div class="card" ${rev()}><h3 style="margin:0 0 4px">Dempster</h3>
+      <div class="explain">Gabung satu per satu. Tiap langkah: buang K, bagi semua dengan (1 − K).</div>
+      ${d.dempster.error ? `<div style="color:var(--P1)">${d.dempster.error}</div>`
+        : d.dempster.steps.map((st, i) => `<div class="step"><div class="t">⊕ e${i + 2} → hasil</div>${ws(st)}</div>`).join('')}</div>
+    <div class="card" ${rev()}><h3 style="margin:0 0 4px">Yager</h3>
+      <div class="explain">Kalikan semua bukti sekaligus (tanpa normalisasi). Seluruh konflik K = <b class="mono">${f(d.yager.K)}</b> dipindah ke Θ, bukan dibuang.</div>
+      <div class="step"><div class="t">hasil kali q, sebelum K dipindah</div>${mtable(d.yager.q)}</div>
+      <div class="step"><div class="t">m(Θ) = q(Θ) + K → hasil akhir</div>${mtable(d.yager.masses)}</div></div>
+    <div class="card" ${rev()}><h3 style="margin:0 0 4px">Murphy</h3>
+      <div class="explain">Rata-rata ${S.ev.length} bukti, lalu gabung rata-rata itu dengan dirinya ${S.ev.length - 1}× pakai Dempster.</div>
+      <div class="step"><div class="t">massa rata-rata m̄</div>${mtable(d.murphy.avg)}</div>
+      ${d.murphy.steps.map((st, i) => `<div class="step"><div class="t">m̄ ⊕ (ke-${i + 1})</div>${ws(st)}</div>`).join('')}</div>
+  </div>`;
+
+  // ---- Langkah 3: BetP ----
+  const B = Object.keys(d[ok[0]]?.betp || {});
+  h += `<h2 ${rev()}>Langkah 3 · ke mana keyakinan jatuh (BetP)</h2>
+    <div class="explain" ${rev()}>BetP membagi rata massa himpunan gabungan ke anggotanya — misal {BF, C} = 0,2 jadi BF 0,1 dan C 0,1. Kelas dengan BetP tertinggi menjadi jenis insiden.</div>
+    <div class="card reveal" style="padding:4px 8px;animation-delay:${(revN++) * 60}ms"><table class="ltab"><tr><th>Kelas</th>${ok.map(k => `<th>${R[k]}</th>`).join('')}</tr>
+    ${B.map(c => `<tr><td><span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CC(c)};margin-right:6px"></span>${c}</td>${ok.map(k => `<td><div class="belcell"><div class="bar"><i data-w="${pct(d[k].betp[c])}" style="background:${CC(c)}"></i></div><span class="mono">${f(d[k].betp[c])}</span></div></td>`).join('')}</tr>`).join('')}
+    </table></div>`;
+
+  document.getElementById('out').innerHTML = h;
+  barGrow();
+}
+
+load({{ 'true' if preset else 'false' }} ? 'incident' : 'proposal');
+</script>
+{% endblock %}

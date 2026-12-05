@@ -1,123 +1,60 @@
-# Waskita
+# Waskita — Mini-SIEM Dempster-Shafer
 
-Deteksi serangan dari log server (SSH, sudo, Nginx) memakai **teori Dempster-Shafer**.
-Waskita membaca log yang masuk, mengumpulkan petunjuk per IP, lalu menyimpulkan: IP ini sedang **apa** dan **seberapa yakin** kita.
+Log SSH + nginx dari VPS → bukti → gabung Dempster / Yager / Murphy → insiden berskor.
+Rancangan: `docs/design.md`.
 
-## Cara kerja
-
-```
-log syslog ──► parse ──► bukti (E1..E15, N1..N2) ──► gabung (Dempster-Shafer) ──► insiden + prioritas
-```
-
-1. **Parse**: baris log diubah jadi event (siapa, dari IP mana, melakukan apa).
-2. **Bukti**: pola mencurigakan dihitung per IP. Contoh: banyak gagal login SSH (E1), payload SQL injection (E10), request terlalu cepat (E14). Ada juga bukti "normal" (N1, N2) yang menurunkan kecurigaan.
-3. **Gabung**: semua bukti satu IP digabung jadi satu kesimpulan.
-4. **Insiden**: kalau keyakinan cukup tinggi, insiden dibuka dan diberi prioritas P1–P3.
-
-### Dempster-Shafer, versi gampang
-
-Bayangkan tiap bukti adalah saksi. Saksi tidak harus yakin 100%.
-
-> Saksi "gagal login 30x" bilang: *"70% ini Brute Force, 30% saya tidak tahu."*
-
-Bagian "tidak tahu" itu penting: Waskita tidak memaksa menebak kalau buktinya lemah. Makin banyak saksi yang sepakat, makin tinggi keyakinannya. Kalau saksi saling bertentangan, konflik itu dihitung dan terlihat di dashboard.
-
-Kemungkinan kelas untuk setiap IP:
-
-| Kode | Kelas | Contoh |
-|------|-------|--------|
-| N | Normal | pengguna salah ketik password lalu berhasil |
-| R | Recon | nmap, nikto, akses `/.env` |
-| B | Brute Force | hydra, password spraying |
-| C | Compromise | brute force lalu berhasil masuk dan menjalankan `sudo` |
-| W | Web Attack | SQLi, XSS, LFI |
-| D | DoS | ratusan request per detik dari satu IP |
-
-Bukti lama makin melemah seiring waktu (*decay*), jadi IP yang sudah berhenti menyerang perlahan kembali tenang.
-
-Ada 3 aturan penggabungan yang bisa diganti dari halaman **Model**:
-- **Dempster**: aturan klasik, konflik dibuang.
-- **Yager**: konflik dianggap "tidak tahu", lebih hati-hati.
-- **Murphy**: bukti dirata-rata dulu, tahan terhadap satu bukti yang menyimpang.
-
-## Menjalankan
-
-Butuh Python 3.11+.
-
+## Pasang (sekali, di WSL)
 ```bash
-pip install -r requirements.txt
-python -m waskita
+python3 -m venv ~/.venvs/waskita
+~/.venvs/waskita/bin/pip install -r requirements.txt
+alias waskita='~/.venvs/waskita/bin/python -m waskita'
 ```
 
-- Dashboard: http://localhost:8000
-- Penerima syslog TCP: port `5514`
-
-### Coba tanpa server sungguhan
-
-Buka menu **Simulator** di dashboard, atau lewat terminal:
-
+## Pakai (dari folder proyek di WSL)
 ```bash
-python -m waskita.sim --list                        # lihat skenario
-python -m waskita.sim bruteforce --to 127.0.0.1:5514
-python -m waskita.sim normal --seconds 120          # trafik normal
+waskita replay --reset data/sample/auth.log data/sample/access.log   # proses log rekaman
+waskita live                                                          # tarik log VPS (ssh mc tail -F)
+waskita web                                                           # dashboard → http://localhost:9999
+waskita --rule yager replay --reset ...                               # ganti aturan aktif
 ```
+`live` dan `web` dijalankan di dua terminal berbeda, memakai `--db` yang sama (default `waskita.db`).
 
-Ada 10 skenario serangan dan 2 skenario "jebakan" (aktivitas normal yang mirip serangan) untuk menguji apakah Waskita bisa membedakannya.
-
-### Kirim log dari server Linux
-
-Arahkan rsyslog ke Waskita, misalnya di `/etc/rsyslog.d/90-waskita.conf`:
-
+## Tes
+```bash
+~/.venvs/waskita/bin/python -m pytest -q tests
 ```
-*.* @@IP_WASKITA:5514
-```
-
-## Halaman dashboard
-
-| Halaman | Isi |
-|---------|-----|
-| Ringkasan | jumlah event, insiden aktif, grafik trafik |
-| Insiden | daftar IP mencurigakan, kelas, prioritas, bukti, dan contoh log |
-| Sumber | server yang mengirim log dan baris yang gagal dibaca |
-| Simulator | jalankan skenario serangan dari browser |
-| Model | katalog bukti, ambang, dan pilihan aturan penggabungan |
-
-Analis bisa memberi label benar/salah pada insiden. Riwayat disimpan di SQLite (`data/waskita.db`).
-
-## Konfigurasi
-
-Lewat environment variable:
-
-| Variabel | Default | Fungsi |
-|----------|---------|--------|
-| `WASKITA_HTTP_PORT` | `8000` | port dashboard |
-| `WASKITA_SYSLOG_PORT` | `5514` | port syslog TCP |
-| `WASKITA_SYSLOG_ALLOW` | kosong (semua) | daftar IP pengirim yang diizinkan, pisah koma |
-| `WASKITA_INGEST_KEY` | kosong | API key untuk `POST /api/ingest` |
-| `WASKITA_DATA` | `data/` | folder database dan pengaturan |
-
-Ambang dan bobot bukti ada di `waskita/config.py`.
+`tests/test_ds.py` memeriksa semua angka contoh perhitungan di proposal.
 
 ## Struktur
+- `waskita/parse.py` — baris log → event
+- `waskita/evidence.py` — event → bukti (jendela waktu, ambang)
+- `waskita/masses.py` — tabel massa manual + rumus estimasi dari data latih
+- `waskita/ds.py` — Dempster-Shafer (massa, discounting, 3 aturan, Bel/Pl/BetP)
+- `waskita/engine.py` — korelasi insiden, tahap R→BF→C, prioritas, SQLite
+- `waskita/web.py` + `templates/` — dashboard & Lab Perhitungan
 
-```
-waskita/
-├── engine/
-│   ├── parse.py      # baca log syslog, OpenSSH, sudo, Nginx
-│   ├── evidence.py   # ubah event jadi bukti E1..E15, N1..N2
-│   ├── ds.py         # matematika Dempster-Shafer
-│   ├── incidents.py  # decay, tahap serangan, prioritas, buka/tutup insiden
-│   └── core.py       # menyatukan semuanya
-├── sim/              # simulator serangan
-├── web/              # dashboard FastAPI + template
-├── config.py         # katalog bukti dan ambang
-└── store.py          # penyimpanan SQLite
-tests/                # unit test + uji end-to-end
-```
-
-## Testing
-
+## Lab serangan & evaluasi berangka (Fase 2–3)
+Semua penyerang, bot, dan user normal berjalan sebagai container di VPS pada jaringan
+`labnet` (172.30.0.0/16), masing-masing dengan IP sendiri — jadi label = kelas pemilik IP.
+Laptop yang mengatur lewat `ssh mc`. `labuser` (password lemah) hanya bisa login password
+dari dalam labnet; DVWA hanya lewat nginx `/dvwa/` untuk 172.30.0.0/16. Root (kunci) tak diubah.
 ```bash
-pytest                                              # unit test
-python tests/e2e/run_e2e.py --out snapshot.json     # end-to-end (Waskita harus jalan)
+python3 lab/orchestrate.py setup          # kirim lab ke VPS + pasang (idempoten)
+python3 lab/orchestrate.py run 1 2 3 4 5 6 7 8   # 8 sesi: 1-4 latih, 5 validasi, 6-8 uji
+python3 lab/orchestrate.py teardown       # bongkar akun/aturan/container lab
 ```
+Tiap sesi: user normal latar + skenario R/BF/C/W/D + aktivitas normal mirip-serangan.
+Label → `data/sessions/labels.csv`; log sesi → `data/sessions/sNN/`.
+```bash
+~/.venvs/waskita/bin/python -m waskita.evaluate   # → data/results.md + data/results.json
+```
+Menghasilkan tabel: Waskita vs baseline B0/B1 (recall, precision, Macro-F1, FP/jam,
+reduksi alert, time-to-detect), perbandingan Dempster/Yager/Murphy (+ subset konflik tinggi,
+uji McNemar), ablasi, sensitivitas, dan kinerja. Massa diestimasi dari data latih; ambang Bel
+dan λ dikalibrasi di sesi validasi lalu dibekukan sebelum uji.
+
+## Struktur lab
+- `lab/Dockerfile` + `lab/files/` — image penyerang (nmap/hydra/sqlmap/…), `usersim.py` (user normal), `slowloris.py`
+- `lab/setup_vps.sh` / `teardown_vps.sh` — pasang/bongkar di VPS (validasi `sshd -t`, `nginx -t` sebelum reload)
+- `lab/orchestrate.py` — jalankan sesi dari laptop, catat label, ambil log
+- `waskita/evaluate.py` — hitung semua metrik dari data berlabel

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Waskita{% endblock %} · Mini-SIEM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav class="nav" aria-label="Navigasi utama">
+  <a class="brand display" href="/">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#b7a8ff"/><stop offset="1" stop-color="#4fe3c1"/></linearGradient></defs>
+      <path d="M2 16C7 8 11.5 6 16 6s9 2 14 10c-5 8-9.5 10-14 10S7 24 2 16Z" fill="none" stroke="url(#lg)" stroke-width="2"/>
+      <circle cx="16" cy="16" r="5.5" fill="url(#lg)"/><circle cx="17.6" cy="14.4" r="1.6" fill="#07080d"/></svg>
+    Waskita
+  </a>
+  <a class="tab {{ 'on' if tab == 'overview' }}" href="/">Ringkasan</a>
+  <a class="tab {{ 'on' if tab == 'incidents' }}" href="/incidents">Insiden</a>
+  <a class="tab {{ 'on' if tab == 'alerts' }}" href="/alerts">Alert</a>
+  <span class="sp"></span>
+  <div class="rulesw" role="group" aria-label="Aturan kombinasi Dempster-Shafer">
+    <span>Aturan</span>
+    {% for k, n in RULE_NAMES.items() %}<button class="{{ 'on' if rule == k }}" aria-pressed="{{ 'true' if rule == k else 'false' }}" onclick="setRule('{{ k }}')">{{ n }}</button>{% endfor %}
+  </div>
+  <a class="calc {{ 'on' if tab == 'lab' }}" href="/lab" title="Lihat langkah perhitungan">Perhitungan</a>
+</nav>
+<main class="wrap">{% block body %}{% endblock %}</main>
+<script>
+function setRule(r){ document.cookie = 'rule=' + r + ';path=/;max-age=31536000;samesite=lax'; location.reload(); }
+const CLS = {R:'#338ced',BF:'#e76624',C:'#00a888',W:'#d28e05',D:'#e24d8b',N:'#8a90a6'};
+const NAME = {{ NAMES|tojson }};
+const PRIO = {P1:'#dc3c3d',P2:'#f18a59',P3:'#fbb315',P4:'#8a90a6'};
+const PRIO_NAME = {P1:'Kritis',P2:'Tinggi',P3:'Sedang',P4:'Rendah'};
+</script>
+{% block js %}{% endblock %}
+</body>
+</html>

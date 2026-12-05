@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Ringkasan{% endblock %}
+{% block body %}
+<div class="g" style="align-items:center">
+  <section class="c7 hero">
+    <div class="eyebrow"><span class="pulse" style="display:inline-block;margin-right:8px"></span>Pantauan VPS · aturan {{ RULE_NAMES[rule] }}</div>
+    <div class="big" id="reduction">—</div>
+    <p class="cap">alert lebih sedikit yang harus dibaca analis. Ribuan baris log dipadatkan menjadi segelintir insiden yang punya alasan.</p>
+    <svg class="flow" id="flow" viewBox="0 0 640 120" preserveAspectRatio="none" role="img" aria-label="Alur event ke alert ke insiden"></svg>
+  </section>
+  <section class="c5">
+    <div class="orb"><canvas id="prioChart" aria-label="Insiden per prioritas"></canvas>
+      <div class="mid"><div><b id="crit">—</b><div class="mute small">insiden kritis &amp; tinggi</div></div></div></div>
+    <div class="legend" id="prioLegend" style="justify-content:center"></div>
+  </section>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="g">
+  <section class="glass c8">
+    <div class="ttl"><h3>Aktivitas log</h3><span class="mute small" id="span"></span></div>
+    <div class="chart h260"><canvas id="evChart"></canvas></div>
+    <div class="ttl" style="margin-top:18px"><h3 style="font-size:14px">Alert vs insiden</h3><span class="mute small">jumlah per selang waktu</span></div>
+    <div class="chart h120"><canvas id="alChart"></canvas></div>
+  </section>
+  <section class="glass alt c4">
+    <div class="ttl"><h3>Jenis serangan</h3><span class="mute small">insiden</span></div>
+    <div class="chart h240"><canvas id="clsChart"></canvas></div>
+    <div class="legend" id="clsLegend"></div>
+  </section>
+
+  <section class="glass c5">
+    <div class="ttl"><h3>Rantai serangan</h3><span class="mute small">insiden yang mencapai tahap</span></div>
+    <svg class="chain" id="chain" viewBox="0 0 420 220" role="img" aria-label="Recon, Brute Force, Compromise"></svg>
+  </section>
+  <section class="glass alt c7">
+    <div class="ttl"><h3>Sumber paling berisik</h3><span class="mute small">jumlah alert per IP</span></div>
+    <ul class="rank" id="top"></ul>
+  </section>
+
+  <section class="glass c7">
+    <div class="ttl"><h3>Insiden terbaru</h3><a class="mute small" href="/incidents">semua →</a></div>
+    <ul class="feed" id="recent"></ul>
+  </section>
+  <section class="glass alt c5">
+    <div class="ttl"><h3>Indikator yang terpicu</h3><span class="mute small">alert B0</span></div>
+    <div class="chart" id="indWrap"><canvas id="indChart"></canvas></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="/static/overview.js"></script>
+{% endblock %}

@@ -1,75 +1,48 @@
-import itertools
-import random
+"""Angka acuan = contoh perhitungan di proposal (hal. 25-27)."""
+from pytest import approx
 
-import pytest
+from waskita.ds import ATTACK, THETA, betp, bel, combine, discount, mass
 
-from waskita.engine import ds
-from waskita.engine.ds import ATTACK, B, C, N, R, THETA
-
-
-def approx(x, tol=1e-3):
-    return pytest.approx(x, abs=tol)
+F = frozenset
+e1 = mass({"BF"}, 0.80)
+e2 = mass({"N"}, 0.70)
+e3 = mass({"BF", "C"}, 0.75)
 
 
-def test_contoh_6_5_dempster():
-    ms = [ds.simple(R, 0.6), ds.simple(B, 0.7), ds.simple(B, 0.5)]
-    m, _ = ds.combine(ms, "dempster")
-    assert m[R] == approx(0.184)
-    assert m[B] == approx(0.694)
-    assert m[THETA] == approx(0.122)
-    assert ds.pl(m, B) == approx(0.816)
-    assert ds.betp(m, B) == approx(0.714)
-    assert ds.bel(m, ATTACK) == approx(0.878)
+def test_dua_bukti():
+    m, K = combine([e1, e2], "dempster")
+    assert K == approx(0.56) and m[F({"BF"})] == approx(0.5455, abs=1e-4)
+    m, _ = combine([e1, e2], "yager")
+    assert m[THETA] == approx(0.62) and bel(m, ATTACK) == approx(0.24)
+    m, K = combine([e1, e2], "murphy")
+    assert K == approx(0.28) and m[F({"N"})] == approx(0.4132, abs=1e-4)
 
 
-@pytest.mark.parametrize("variant,exp", [
-    ("dempster", {N: 0.533, B: 0.200, C: 0.133, THETA: 0.133, "att": 0.333}),
-    ("yager", {N: 0.160, B: 0.060, C: 0.280, THETA: 0.500, "att": 0.340}),
-    ("murphy", {N: 0.419, B: 0.271, C: 0.209, THETA: 0.101, "att": 0.481}),
-])
-def test_contoh_8_3_tiga_varian(variant, exp):
-    ms = [ds.simple(B, 0.6), ds.simple(N, 0.8), ds.simple(C, 0.5)]
-    m, _ = ds.combine(ms, variant)
-    for k in (N, B, C, THETA):
-        assert m.get(k, 0.0) == approx(exp[k])
-    assert ds.bel(m, ATTACK) == approx(exp["att"])
+def test_tiga_bukti():
+    m, _ = combine([e1, e2, e3], "dempster")
+    assert bel(m, ATTACK) == approx(0.8507, abs=1e-4)
+    assert betp(m, "BF") == approx(0.7910, abs=1e-4)
+    m, K = combine([e1, e2, e3], "yager")
+    assert K == approx(0.665) and bel(m, ATTACK) == approx(0.285)
+    assert betp(m, "BF") == approx(0.3758, abs=1e-4)
+    m, _ = combine([e1, e2, e3], "murphy")
+    assert m[F({"BF"})] == approx(0.5943, abs=2e-4)
+    assert bel(m, ATTACK) == approx(0.7939, abs=2e-4)
 
 
-def _random_masses(rng, n):
-    return [ds.simple(rng.choice([N, R, B, C, ds.W, ds.D, R | ds.W]), rng.uniform(0.1, 0.95)) for _ in range(n)]
+def test_konflik_tinggi():
+    a = {F({"W"}): 0.9, F({"R"}): 0.1}
+    b = {F({"D"}): 0.9, F({"R"}): 0.1}
+    m, K = combine([a, b], "dempster")
+    assert K == approx(0.99) and m[F({"R"})] == approx(1.0)
+    m, _ = combine([a, b], "yager")
+    assert m[THETA] == approx(0.99)
+    m, _ = combine([a, b], "murphy")
+    assert m[F({"W"})] == approx(0.4880, abs=1e-4)
 
 
-def test_jumlah_massa_satu_dan_bel_betp_pl():
-    rng = random.Random(1)
-    for _ in range(200):
-        ms = _random_masses(rng, rng.randint(1, 6))
-        for variant in ds.VARIANTS:
-            m, _ = ds.combine(ms, variant)
-            assert sum(m.values()) == approx(1.0, 1e-9)
-            assert m.get(0, 0.0) == 0.0
-            for k in ds.ORDER:
-                bit = ds.BIT[k]
-                assert ds.bel(m, bit) <= ds.betp(m, bit) + 1e-9 <= ds.pl(m, bit) + 2e-9
-
-
-def test_dempster_tidak_bergantung_urutan():
-    rng = random.Random(2)
-    ms = _random_masses(rng, 5)
-    base, _ = ds.combine(ms, "dempster")
-    for perm in itertools.permutations(ms):
-        m, _ = ds.combine(list(perm), "dempster")
-        for k, v in base.items():
-            assert m.get(k, 0.0) == approx(v, 1e-9)
-
-
-def test_massa_vakum_netral():
-    m1 = ds.simple(B, 0.7)
-    m, k = ds.dempster(m1, {THETA: 1.0})
-    assert m == pytest.approx(m1)
-    assert k == 0.0
-
-
-def test_discount_memindah_ke_theta():
-    m = ds.discount(ds.simple(B, 0.8), 0.5)
-    assert m[B] == approx(0.4)
-    assert m[THETA] == approx(0.6)
+def test_discount_dan_konflik_total():
+    d = discount(e1, 0.5)
+    assert d[F({"BF"})] == approx(0.4) and d[THETA] == approx(0.6)
+    m, K = combine([mass({"N"}, 1.0), mass({"BF"}, 1.0)], "dempster")
+    assert K == 1.0 and m == {THETA: 1.0}
